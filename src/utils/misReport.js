@@ -5,6 +5,7 @@
 // MIS sample exactly.
 const XLSX = require('xlsx');
 const { toDDMMYYYY } = require('./reportDate');
+const { combineFullName } = require('./studentName');
 
 const HEADERS = [
   'Sr.\r\nNo',
@@ -39,7 +40,7 @@ function buildMisWorkbook(rows) {
     const center = batch.trainingCenter;
     aoa.push([
       idx + 1,
-      s.full_name || s.name,
+      combineFullName(s),
       s.gender || '',
       s.caste_category || '',
       s.district || '',
