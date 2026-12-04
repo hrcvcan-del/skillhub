@@ -23,7 +23,13 @@
   </div>
 </form>
 
-<p class="small text-muted">Hours worked per day. Blank = not marked.</p>
+<p class="small text-muted mb-1">Hours worked per day. Blank = not marked. <span class="badge text-bg-warning">!</span> = In or Out time missing (counts as 0 hours).</p>
+<p class="small text-muted">Click any day to add or correct that person's time manually.</p>
+<style>
+  .day-cell { padding: 0 !important; }
+  .day-cell a { display: block; padding: 0.25rem; min-height: 1.6rem; color: inherit; text-decoration: none; }
+  .day-cell a:hover { outline: 2px solid var(--bs-primary); outline-offset: -2px; }
+</style>
 
 <div class="table-responsive">
   <table class="table table-sm table-bordered mb-0" style="font-size: 0.8rem;">
@@ -38,11 +44,14 @@
     </thead>
     <tbody>
       <% staff.forEach(function(user) { %>
-      <% const row = grid.get(user.id); const total = totals.get(user.id); %>
+      <% const row = grid.get(user.id); const missing = incomplete.get(user.id); const total = totals.get(user.id); %>
       <tr>
         <td><%= user.name %></td>
         <% days.forEach(function(d) { %>
-        <td class="text-center <%= row[d] > 0 ? 'table-success' : '' %>"><%= row[d] > 0 ? row[d].toFixed(1) : '' %></td>
+        <% const iso = year + '-' + String(month).padStart(2, '0') + '-' + String(d).padStart(2, '0'); %>
+        <td class="text-center day-cell <%= missing[d] ? 'table-warning' : (row[d] > 0 ? 'table-success' : '') %>">
+          <a href="/staff-attendance?date=<%= iso %>&user=<%= user.id %>" title="<%= user.name %>, <%= d %>/<%= month %>: <%= missing[d] ? missing[d] + ' — click to fix' : 'click to add or edit time' %>"><%= missing[d] ? '!' : (row[d] > 0 ? row[d].toFixed(1) : '') %></a>
+        </td>
         <% }) %>
         <td class="text-center fw-bold"><%= total.toFixed(2) %></td>
       </tr>

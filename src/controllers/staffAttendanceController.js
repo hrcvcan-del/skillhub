@@ -31,8 +31,11 @@ async function markForm(req, res) {
   const staff = await trackedStaff();
   const attendances = await StaffAttendance.findAll({ where: { date, user_id: staff.map((s) => s.id) } });
   const byUserId = new Map(attendances.map((a) => [a.user_id, a]));
+  // Set when arriving from a Monthly Summary cell — that person's row is
+  // highlighted so a missed entry can be filled in straight away.
+  const highlightUserId = parseInt(req.query.user, 10) || null;
 
-  res.render('staffAttendance/mark', { title: 'Mark Staff Attendance', date, staff, byUserId });
+  res.render('staffAttendance/mark', { title: 'Mark Staff Attendance', date, staff, byUserId, highlightUserId });
 }
 
 // Shared by the manual-mark form and the self-service clock in/out — sets
@@ -85,7 +88,8 @@ async function mark(req, res) {
   }
 
   req.setFlash('success', `Attendance saved for ${count} staff member(s) on ${date}.`);
-  res.redirect(`/staff-attendance?date=${date}`);
+  const highlightUserId = parseInt(req.body.highlight_user, 10);
+  res.redirect(`/staff-attendance?date=${date}${highlightUserId ? `&user=${highlightUserId}` : ''}`);
 }
 
 // GET /staff-attendance/me — self-service: today's status + a quick
@@ -161,10 +165,16 @@ async function loadMonthlySummary(query) {
   });
 
   const grid = new Map();
-  staff.forEach((s) => grid.set(s.id, {}));
+  // Days with only one of In/Out — earn 0 until someone fills the other in.
+  const incomplete = new Map();
+  staff.forEach((s) => {
+    grid.set(s.id, {});
+    incomplete.set(s.id, {});
+  });
   attendances.forEach((a) => {
     const day = parseInt(String(a.date).split('-')[2], 10);
     grid.get(a.user_id)[day] = Number(a.hours_worked);
+    if (!a.in_time !== !a.out_time) incomplete.get(a.user_id)[day] = a.in_time ? 'No Out time' : 'No In time';
   });
 
   const days = Array.from({ length: totalDays }, (_, i) => i + 1);
@@ -176,7 +186,7 @@ async function loadMonthlySummary(query) {
   const dayTotals = days.map((d) => staff.reduce((sum, s) => sum + (grid.get(s.id)[d] || 0), 0));
   const grandTotal = [...totals.values()].reduce((sum, h) => sum + h, 0);
 
-  return { staff, grid, totals, dayTotals, grandTotal, month, year, totalDays, days };
+  return { staff, grid, incomplete, totals, dayTotals, grandTotal, month, year, totalDays, days };
 }
 
 // GET /staff-attendance/summary — read-only monthly grid of total hours

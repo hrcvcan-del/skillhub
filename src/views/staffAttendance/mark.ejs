@@ -9,11 +9,16 @@
 </div>
 <p class="text-muted small">Data Entry Operators and Center Coordinators only. Staff can also clock themselves in/out from <a href="/staff-attendance/me">My Attendance</a>.</p>
 
-<form method="GET" class="row g-2 mb-3">
+<form method="GET" class="row g-2 mb-3 align-items-center">
   <div class="col-auto">
     <input type="date" name="date" class="form-control" value="<%= date %>" onchange="this.form.submit()">
   </div>
+  <% if (highlightUserId) { %><input type="hidden" name="user" value="<%= highlightUserId %>"><% } %>
+  <div class="col-auto">
+    <a href="/staff-attendance/summary?month=<%= Number(date.slice(5, 7)) %>&year=<%= date.slice(0, 4) %>" class="small">&larr; Back to <%= date.slice(0, 7) %> summary</a>
+  </div>
 </form>
+<p class="text-muted small">To add a missed entry, pick the date, type the In and Out time for that person, and click Save. Use 24-hour or AM/PM as your browser shows it — hours are recalculated on save.</p>
 
 <% if (staff.length === 0) { %>
 <p class="text-muted">No active data_entry_operator/center_coordinator accounts.</p>
@@ -21,6 +26,7 @@
 <form method="POST" action="/staff-attendance">
   <%- include('../partials/csrf') %>
   <input type="hidden" name="date" value="<%= date %>">
+  <% if (highlightUserId) { %><input type="hidden" name="highlight_user" value="<%= highlightUserId %>"><% } %>
   <div class="table-responsive">
     <table class="table align-middle">
       <thead>
@@ -35,8 +41,9 @@
       <tbody>
         <% staff.forEach(function(user) { %>
         <% const existing = byUserId.get(user.id); %>
-        <tr>
-          <td><%= user.name %></td>
+        <% const missingTime = existing && (!existing.in_time !== !existing.out_time) ? (existing.in_time ? 'Out time missing' : 'In time missing') : null; %>
+        <tr id="staff-<%= user.id %>" <%= user.id === highlightUserId ? 'data-focus-row' : '' %> class="<%= user.id === highlightUserId ? 'table-primary' : (missingTime ? 'table-warning' : '') %>">
+          <td><%= user.name %><% if (missingTime) { %> <span class="badge text-bg-warning ms-1"><%= missingTime %></span><% } %></td>
           <td class="text-muted small"><%= user.role.replace(/_/g, ' ') %></td>
           <td><input type="time" class="form-control" name="in_time[u<%= user.id %>]" value="<%= existing && existing.in_time ? existing.in_time.slice(0,5) : '' %>"></td>
           <td><input type="time" class="form-control" name="out_time[u<%= user.id %>]" value="<%= existing && existing.out_time ? existing.out_time.slice(0,5) : '' %>"></td>
@@ -49,5 +56,6 @@
   <button type="submit" class="btn btn-primary">Save Attendance for <%= date %></button>
   <p class="text-muted small mt-2">Only rows where you enter at least one time are saved.</p>
 </form>
+<% if (highlightUserId) { %><script src="/js/staff-attendance-focus.js"></script><% } %>
 <% } %>
 <%- include('../partials/footer') %>
