@@ -24,6 +24,7 @@ router.get('/generate-salary', requireRole(...STAFF_PAYROLL_GENERATE_ROLES), sta
 router.post('/generate-salary', requireRole(...STAFF_PAYROLL_GENERATE_ROLES), staffAttendanceController.generateSalary);
 
 router.get('/summary', requireRole(...STAFF_ATTENDANCE_ROLES), staffAttendanceController.summary);
+router.get('/summary/export', requireRole(...STAFF_ATTENDANCE_ROLES), staffAttendanceController.summaryExport);
 router.get('/', requireRole(...STAFF_ATTENDANCE_ROLES), staffAttendanceController.markForm);
 router.post('/', requireRole(...STAFF_ATTENDANCE_ROLES), staffAttendanceController.mark);
 

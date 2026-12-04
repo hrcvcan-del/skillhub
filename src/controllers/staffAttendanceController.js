@@ -1,4 +1,5 @@
 const { Op } = require('sequelize');
+const XLSX = require('xlsx');
 const { User, StaffAttendance } = require('../models');
 const { logAction } = require('../middleware/audit');
 const {
@@ -139,12 +140,17 @@ async function clockOut(req, res) {
   res.redirect('/staff-attendance/me');
 }
 
-// GET /staff-attendance/summary — read-only monthly grid of total hours
-// per staff member per day, to spot-check before payroll.
-async function summary(req, res) {
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+// Shared by the summary page and its Excel export — per-staff, per-day
+// hours for one month, plus each person's total and the all-staff total.
+async function loadMonthlySummary(query) {
   const now = new Date();
-  const month = parseInt(req.query.month, 10) || now.getMonth() + 1;
-  const year = parseInt(req.query.year, 10) || now.getFullYear();
+  const month = parseInt(query.month, 10) || now.getMonth() + 1;
+  const year = parseInt(query.year, 10) || now.getFullYear();
   const totalDays = daysInMonth(month, year);
 
   const staff = await trackedStaff();
@@ -161,15 +167,46 @@ async function summary(req, res) {
     grid.get(a.user_id)[day] = Number(a.hours_worked);
   });
 
-  res.render('staffAttendance/summary', {
-    title: 'Monthly Staff Attendance Summary',
-    staff,
-    grid,
-    month,
-    year,
-    totalDays,
-    days: Array.from({ length: totalDays }, (_, i) => i + 1),
+  const days = Array.from({ length: totalDays }, (_, i) => i + 1);
+  const totals = new Map();
+  staff.forEach((s) => {
+    const row = grid.get(s.id);
+    totals.set(s.id, Object.values(row).reduce((sum, h) => sum + h, 0));
   });
+  const dayTotals = days.map((d) => staff.reduce((sum, s) => sum + (grid.get(s.id)[d] || 0), 0));
+  const grandTotal = [...totals.values()].reduce((sum, h) => sum + h, 0);
+
+  return { staff, grid, totals, dayTotals, grandTotal, month, year, totalDays, days };
+}
+
+// GET /staff-attendance/summary — read-only monthly grid of total hours
+// per staff member per day, to spot-check before payroll.
+async function summary(req, res) {
+  const data = await loadMonthlySummary(req.query);
+  res.render('staffAttendance/summary', { title: 'Monthly Staff Attendance Summary', ...data });
+}
+
+// GET /staff-attendance/summary/export — the same grid as an .xlsx.
+async function summaryExport(req, res) {
+  const { staff, grid, totals, dayTotals, grandTotal, month, year, days } = await loadMonthlySummary(req.query);
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  const aoa = [['Staff', 'Email', ...days.map(String), 'Total Hours']];
+  staff.forEach((s) => {
+    const row = grid.get(s.id);
+    aoa.push([s.name, s.email || '', ...days.map((d) => (row[d] > 0 ? row[d] : '')), round2(totals.get(s.id))]);
+  });
+  aoa.push(['All staff', '', ...dayTotals.map((h) => (h > 0 ? round2(h) : '')), round2(grandTotal)]);
+
+  const sheet = XLSX.utils.aoa_to_sheet(aoa);
+  sheet['!cols'] = [{ wch: 26 }, { wch: 28 }, ...days.map(() => ({ wch: 5 })), { wch: 12 }];
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, sheet, 'Staff Hours');
+  const buffer = XLSX.write(workbook, { type: 'buffer', bookType: 'xlsx' });
+
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', `attachment; filename="Staff-Hours-${MONTH_NAMES[month - 1]}-${year}.xlsx"`);
+  res.send(buffer);
 }
 
 // GET /staff-attendance/upload — the bulk Excel upload form + template.
@@ -339,11 +376,7 @@ async function generateSalary(req, res) {
   }
 
   const buffer = buildNeftWorkbook(included);
-  const monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
-  ];
-  const filename = `Staff-Salary-NEFT-${monthNames[month - 1]}-${year}.xls`;
+  const filename = `Staff-Salary-NEFT-${MONTH_NAMES[month - 1]}-${year}.xls`;
 
   res.setHeader('Content-Type', 'application/vnd.ms-excel');
   res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
@@ -357,6 +390,7 @@ module.exports = {
   clockIn,
   clockOut,
   summary,
+  summaryExport,
   uploadForm,
   downloadTemplate,
   upload,

@@ -18,6 +18,9 @@
   <div class="col-auto">
     <button type="submit" class="btn btn-outline-secondary">View</button>
   </div>
+  <div class="col-auto">
+    <a href="/staff-attendance/summary/export?month=<%= month %>&year=<%= year %>" class="btn btn-outline-success">Download Excel</a>
+  </div>
 </form>
 
 <p class="small text-muted">Hours worked per day. Blank = not marked.</p>
@@ -35,7 +38,7 @@
     </thead>
     <tbody>
       <% staff.forEach(function(user) { %>
-      <% const row = grid.get(user.id); const total = Object.values(row).reduce(function(s, h) { return s + h; }, 0); %>
+      <% const row = grid.get(user.id); const total = totals.get(user.id); %>
       <tr>
         <td><%= user.name %></td>
         <% days.forEach(function(d) { %>
@@ -48,6 +51,17 @@
       <tr><td colspan="<%= totalDays + 2 %>" class="text-center text-muted py-4">No active data_entry_operator/center_coordinator accounts.</td></tr>
       <% } %>
     </tbody>
+    <% if (staff.length > 0) { %>
+    <tfoot>
+      <tr class="table-light fw-bold">
+        <td>All staff</td>
+        <% dayTotals.forEach(function(h) { %>
+        <td class="text-center"><%= h > 0 ? h.toFixed(1) : '' %></td>
+        <% }) %>
+        <td class="text-center"><%= grandTotal.toFixed(2) %></td>
+      </tr>
+    </tfoot>
+    <% } %>
   </table>
 </div>
 <%- include('../partials/footer') %>
